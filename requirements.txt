@@ -1,0 +1,7 @@
+playground[learning]==0.1.0
+rsl-rl-lib==6.1.0
+mujoco==3.5.0
+mujoco-mjx==3.5.0
+imageio[ffmpeg]
+tensorboard
+pytest

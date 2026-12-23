@@ -1,0 +1,7 @@
+__pycache__/
+*.pt
+*.zip
+logs/
+.venv/
+course_src/
+.ipynb_checkpoints/
