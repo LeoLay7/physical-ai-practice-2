@@ -1,0 +1,11 @@
+{
+  "name": "short_250",
+  "iterations": 250,
+  "weights": {},
+  "wall_seconds": 964.2153096199036,
+  "metric_step": 249,
+  "mean_reward": 686.744873046875,
+  "successes": 0,
+  "grasps": 0,
+  "episodes": 10
+}
