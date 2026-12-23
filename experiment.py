@@ -60,9 +60,9 @@ def evaluate(folder, log, out, steps):
     if not checkpoint.is_file():
         raise FileNotFoundError(checkpoint)
     events = EventAccumulator(str(log), size_guidance={"scalars": 0}).Reload()
-    tag = next(t for t in events.Tags()["scalars"] if t.lower() == "train/mean_reward")
+    tag = next(t for t in events.Tags()["scalars"] if t.lower() in {"training/mean_reward", "train/mean_reward"})
     point = events.Scalars(tag)[-1]
-    if point.step != steps - 1:
+    if not 0 <= steps - 1 - point.step < 10:
         raise ValueError(f"Unexpected last step {point.step}")
     runner = sim.build_runner(str(checkpoint), "cuda:0")
     policy = runner.get_inference_policy(device="cuda:0")
@@ -85,7 +85,8 @@ def evaluate(folder, log, out, steps):
         table = csv.DictWriter(stream, fieldnames=rows[0].keys())
         table.writeheader()
         table.writerows(rows)
-    return dict(mean_reward=point.value, successes=sum(r["success"] for r in rows),
+    print(rows, flush=True)
+    return dict(metric_step=point.step, mean_reward=point.value, successes=sum(r["success"] for r in rows),
                 grasps=sum(r["grasp"] for r in rows), episodes=len(rows))
 
 
