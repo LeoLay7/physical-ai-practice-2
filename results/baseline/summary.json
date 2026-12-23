@@ -1,0 +1,11 @@
+{
+  "name": "baseline",
+  "iterations": 1001,
+  "weights": {},
+  "wall_seconds": 3852,
+  "metric_step": 1000,
+  "mean_reward": 1353.009033203125,
+  "successes": 10,
+  "grasps": 10,
+  "episodes": 10
+}
