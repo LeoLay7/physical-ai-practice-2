@@ -1,0 +1,11 @@
+{
+  "name": "max_iters_500",
+  "iterations": 500,
+  "weights": {},
+  "wall_seconds": 1868.450739145279,
+  "metric_step": 499,
+  "mean_reward": 692.8447875976562,
+  "successes": 0,
+  "grasps": 0,
+  "episodes": 10
+}
