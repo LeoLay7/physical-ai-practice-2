@@ -61,7 +61,19 @@ def evaluate(folder, log, out, steps):
         raise FileNotFoundError(checkpoint)
     events = EventAccumulator(str(log), size_guidance={"scalars": 0}).Reload()
     tag = next(t for t in events.Tags()["scalars"] if t.lower() in {"training/mean_reward", "train/mean_reward"})
-    point = events.Scalars(tag)[-1]
+    history = events.Scalars(tag)
+    point = history[-1]
+    with (out / "reward.csv").open("w", newline="") as handle:
+        table = csv.writer(handle)
+        table.writerow(["step", "mean_reward"])
+        table.writerows((p.step, p.value) for p in history)
+    from matplotlib.figure import Figure
+    fig = Figure(figsize=(9, 3.6), layout="constrained")
+    ax = fig.subplots()
+    ax.plot([p.step for p in history], [p.value for p in history], color="#006574")
+    ax.set(title=out.name, xlabel="Iteration", ylabel=tag)
+    ax.grid(alpha=.2)
+    fig.savefig(out / "reward.png", dpi=150)
     if not 0 <= steps - 1 - point.step < 10:
         raise ValueError(f"Unexpected last step {point.step}")
     runner = sim.build_runner(str(checkpoint), "cuda:0")
@@ -100,12 +112,28 @@ def run(name, existing=None):
     log = Path(existing) if existing else Path("logs") / name
     if not existing and log.exists():
         raise FileExistsError(f"Refusing to overwrite {log}")
-    seconds = None if existing else train(folder, name, steps, weights)
+    if existing:
+        clock = log / "seconds.txt"
+        seconds = float(clock.read_text()) if clock.is_file() else None
+    else:
+        seconds = train(folder, name, steps, weights)
+    (out / "settings.json").write_text(json.dumps(dict(
+        revision=REV, experiment=name, training_seed=1, envs=4096, steps=steps,
+        weights=weights, seconds=seconds, evaluation_seeds=list(range(42, 52))), indent=2))
     info = dict(name=name, iterations=steps, weights=weights, wall_seconds=seconds)
     info.update(evaluate(folder, log, out, steps))
     print(info)
     (out / "summary.json").write_text(json.dumps(info, indent=2), encoding="utf-8")
-    return shutil.make_archive(str(out), "zip", out)
+    import zipfile
+    archive = out.with_suffix(".zip")
+    with zipfile.ZipFile(archive, "w", compression=zipfile.ZIP_STORED) as pack:
+        for path in out.iterdir():
+            if path.is_file():
+                pack.write(path, path.name)
+        for path in log.rglob("*"):
+            if path.is_file() and (path.suffix in (".pt", ".json", ".txt") or "tfevents" in path.name):
+                pack.write(path, Path("logs") / name / path.relative_to(log))
+    return str(archive.resolve())
 
 
 if __name__ == "__main__":
