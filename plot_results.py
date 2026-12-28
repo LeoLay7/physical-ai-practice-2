@@ -33,14 +33,29 @@ def main():
     axes[0].axhline(50, color="#455462", ls="--", lw=1, label="Допуск 50 мм")
     axes[0].set(title="Расстояние от куба до цели в конце эпизода", xticks=x, xlabel="Seed", ylabel="Расстояние, мм")
     axes[0].legend(loc="upper left", bbox_to_anchor=(1,1), frameon=False)
-    pts = records(root / "baseline/reward_excerpt.csv")
-    axes[1].plot([int(p["step"]) for p in pts], [float(p["mean_reward"]) for p in pts], color="#167d6e",marker="o",ms=4)
-    axes[1].set(title="Baseline · фрагмент журнала с 793-й итерации", xlabel="Итерация", ylabel="Средняя награда")
+    for i, name in enumerate(PLANS):
+        path = root / name / "reward.csv"
+        if not path.exists():
+            path = path.with_name("reward_excerpt.csv")
+        if not path.exists():
+            continue
+        pts = records(path)
+        axes[1].plot([int(p["step"]) for p in pts], [float(p["mean_reward"]) for p in pts],
+                     color=["#167d6e","#d75d33","#a23060","#8652be","#295589"][i],
+                     marker="o" if len(pts)<100 else None,ms=3,label=name)
+    axes[1].legend(loc="upper left", bbox_to_anchor=(1,1), frameon=False)
+    axes[1].set(title="Награда по доступным записям · у каждого варианта своя шкала", xlabel="Итерация", ylabel="Средняя награда")
+    import matplotlib
+    matplotlib.rcParams["svg.hashsalt"] = "Panda"
     for ax in axes:
         ax.grid(True, color="#dde3e8")
         ax.set_axisbelow(True)
         ax.spines[["top","right"]].set_visible(False)
-    fig.savefig(root / "comparison.svg")
+    path = root / "comparison.svg"
+    fig.savefig(path, metadata={"Date":None})
+    plt.close(fig)
+    data = path.read_text(encoding="utf8")
+    path.write_text("\n".join(s.rstrip() for s in data.splitlines())+"\n",encoding="utf8",newline="\n")
 
 if __name__ == "__main__":
     main()
