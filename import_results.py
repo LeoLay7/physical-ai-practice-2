@@ -93,10 +93,14 @@ def repeats():
         p = ROOT/"repeats"/name
         info = json.loads((p/"summary.json").read_text())
         original = json.loads((ROOT/name/"summary.json").read_text())
-        if not (p/"reward.csv").exists():
-            raise ValueError(f"Incomplete repeat curve {name}")
-        curve = plot_results.records(p/"reward.csv")
-        ax.plot([int(v["step"]) for v in curve],[float(v["mean_reward"]) for v in curve],label=name)
+        source = p/"reward.csv"
+        if not source.exists():
+            source = p/"reward_excerpt.csv"
+        curve = plot_results.records(source)
+        points = [(int(v["step"]),float(v["mean_reward"])) for v in curve]
+        validate(info,(p/"episodes.csv").read_text(),points)
+        caption = f"{name} · {len(points)} точек"
+        ax.plot(*zip(*points),label=caption)
         change = info["successes"]-original["successes"]
         lines.append(f"| [{name}](results/repeats/{name}/episodes.csv) | {info['wall_seconds']:.2f} | {info['mean_reward']:.2f} | {info['grasps']}/10 | {info['successes']}/10 | {change:+d} |")
     ax.set(xlabel="Итерация",ylabel="Средняя награда",title="Повторные запуски PPO при штатных весах награды")
@@ -125,6 +129,13 @@ def report():
                      f"Попыток без подъёма — {10-g}. Средняя конечная ошибка равна {mm} мм при 7,84 мм у baseline.")
         if name=="box_target_strong" and ok==0 and g==0:
             notes.append("Из 998 значений в журнале среднее первых ста (шаги 3–102) равно 442,89, последних ста (901–1000) — 1 047,86. Для графика сохранены первая точка и далее каждая десятая итерация. При 1 001 итерации минимальная конечная ошибка составила 228,26 мм при допуске 50 мм. Усиление награды за близость куба к цели в этом опыте не помогло освоить захват. Для оценки устойчивости эффекта потребовались бы дополнительные запуски с разными seed обучения.")
+        if name=="qpos_strong" and ok==0 and g==0:
+            notes.append("В журнале qpos_strong среднее первых ста значений равно 3 930,45, последних ста — 4 535,26. После 300-й итерации кривая почти вышла на плато. Для графика взята та же выборка шагов, что и для box_target_strong. Сильное поощрение целевой позы позволяет получить большую награду даже без переноса куба. Это согласуется с результатами инференса. Чтобы подтвердить, какую позу удерживал робот, нужно проверить траектории суставов.")
+    if all((ROOT/n/"episodes.csv").exists() for n in TARGETS):
+        a,b = [plot_results.records(ROOT/n/"episodes.csv") for n in TARGETS]
+        gap = max(abs(float(i["distance_m"])-float(j["distance_m"]))*1000 for i,j in zip(a,b))
+        if gap < 0.001:
+            notes.append("При двух изменениях весов конечные расстояния попарно совпадают с точностью до 0,001 мм на всех десяти стартах. Сходное конечное положение куба при разных наградах показывает, почему важна отдельная проверка доставки. По этим расстояниям нельзя судить о совпадении движений руки.")
     if not notes:
         extra = repeats()
         if not extra:

@@ -1,0 +1,13 @@
+{
+  "name": "qpos_strong",
+  "iterations": 1001,
+  "weights": {
+    "robot_target_qpos": 30
+  },
+  "wall_seconds": 3025.7101805210114,
+  "metric_step": 1000,
+  "mean_reward": 4535.427734375,
+  "successes": 0,
+  "grasps": 0,
+  "episodes": 10
+}
