@@ -15,6 +15,7 @@ import plot_results
 
 ROOT = Path("results")
 TARGETS = ("box_target_strong","qpos_strong")
+REPEATS = ("baseline","short_250","max_iters_500")
 
 def curve_from_log(archive):
     from tensorboard.backend.event_processing.event_accumulator import EventAccumulator
@@ -29,7 +30,8 @@ def curve_from_log(archive):
 def parse_notebook(path):
     for c in json.loads(path.read_text(encoding="utf8"))["cells"]:
         s = "".join("".join(o.get("text",[])) for o in c.get("outputs",[]))
-        for m in re.finditer(r'\{\s*"name"\s*:\s*"(box_target_strong|qpos_strong)"',s):
+        pattern = "|".join(TARGETS+REPEATS) if "Контрольный повтор" in s else "|".join(TARGETS)
+        for m in re.finditer(r'\{\s*"name"\s*:\s*"('+pattern+')"',s):
             info, end = json.JSONDecoder().raw_decode(s,m.start())
             lines = s[end:].strip().splitlines()
             if not lines or not lines[0].startswith("seed,reward,"): continue
@@ -41,7 +43,7 @@ def validate(info, raw, curve):
     name = info["name"]
     steps,weights = PLANS[name]
     rows = list(csv.DictReader(io.StringIO(raw)))
-    if (name not in TARGETS or info["iterations"] != steps or info["weights"] != weights
+    if (name not in TARGETS+REPEATS or info["iterations"] != steps or info["weights"] != weights
         or info["episodes"]!=10 or not 0 < float(info["wall_seconds"]) < 1e6
         or [int(r["seed"]) for r in rows] != list(range(42,52))
         or sum(int(r["grasp"]) for r in rows)!=info["grasps"]
@@ -62,8 +64,8 @@ def validate(info, raw, curve):
 
 def store(info, raw, curve):
     rows = validate(info,raw,curve)
-    folder = ROOT/info["name"]
-    folder.mkdir(exist_ok=True)
+    folder = (ROOT/"repeats" if info["name"] in REPEATS else ROOT)/info["name"]
+    folder.mkdir(exist_ok=True,parents=True)
     summary = folder/"summary.json"
     if summary.exists() and (json.loads(summary.read_text())!=info or plot_results.records(folder/"episodes.csv")!=rows):
         raise ValueError("Refusing to mix distinct runs")
@@ -74,6 +76,33 @@ def store(info, raw, curve):
         writer.writerows(rows)
     dest = folder/("reward.csv" if len(curve)==info["iterations"] else "reward_excerpt.csv")
     dest.write_text("step,mean_reward\n"+"".join(f"{s},{v}\n" for s,v in curve),newline="\n")
+
+def repeats():
+    from matplotlib import pyplot as plt
+    measured = [k for k in REPEATS if (ROOT/"repeats"/k/"summary.json").is_file()]
+    if not measured:
+        return ""
+    lines = ["","## Контрольные повторы", "",
+             "В новой сессии заново обучены независимые политики с теми же настройками. Каждая кривая относится только к повтору, указанному в этой таблице. Исходные результаты выше сохранены отдельно.", "",
+             "| Повтор | Время, с | Награда | Захваты | Доставки | Изменение числа доставок |",
+             "|---|---:|---:|---:|---:|---:|"]
+    fig, ax=plt.subplots(figsize=(9,4),layout="constrained")
+    for name in measured:
+        p = ROOT/"repeats"/name
+        info = json.loads((p/"summary.json").read_text())
+        original = json.loads((ROOT/name/"summary.json").read_text())
+        if not (p/"reward.csv").exists():
+            raise ValueError(f"Incomplete repeat curve {name}")
+        curve = plot_results.records(p/"reward.csv")
+        ax.plot([int(v["step"]) for v in curve],[float(v["mean_reward"]) for v in curve],label=name)
+        change = info["successes"]-original["successes"]
+        lines.append(f"| [{name}](results/repeats/{name}/episodes.csv) | {info['wall_seconds']:.2f} | {info['mean_reward']:.2f} | {info['grasps']}/10 | {info['successes']}/10 | {change:+d} |")
+    ax.set(xlabel="Итерация",ylabel="Средняя награда",title="Повторные запуски PPO при штатных весах награды")
+    ax.legend()
+    ax.grid(alpha=.25)
+    fig.savefig(ROOT/"repeats/comparison.png",dpi=145)
+    plt.close(fig)
+    return "\n".join(lines+["","![Награда в контрольных повторах](results/repeats/comparison.png)",""])
 
 def report():
     path = Path("README.md")
@@ -92,11 +121,17 @@ def report():
         verdict = "совпадает с baseline" if ok==10 else f"меньше baseline на {10-ok} из 10"
         notes.append(f"**[{name}](results/{name}/episodes.csv)**. Число доставок {verdict}. "
                      f"Из десяти попыток без подъёма осталось {10-g}. Средняя конечная ошибка равна {mm} мм при 7,84 мм у baseline.")
-    if not notes: raise ValueError("Нет готовых вариантов награды")
+    if not notes:
+        extra = repeats()
+        if not extra:
+            raise ValueError("Нет завершённых запусков")
+        md = md.split("## Контрольные повторы")[0].rstrip()+"\n"+extra
+        path.write_text(md,encoding="utf8",newline="\n")
+        return
     mark = "## Изменение весов награды"
-    md = md.split(mark)[0].rstrip()+"\n\n"+mark+"\n\n"+"\n\n".join(notes)
+    md = md.split("## Контрольные повторы")[0].split(mark)[0].rstrip()+"\n\n"+mark+"\n\n"+"\n\n".join(notes)
     md += "\n\nПри изменении коэффициента меняется шкала суммарной награды. Поэтому полезность изменения оцениваю по доставкам и расстояниям в исходной задаче. При исходных 10/10 обнаружить улучшение SR на этих стартах невозможно. Для проверки переносимости нужны дополнительные независимые старты.\n"
-    path.write_text(md,encoding="utf8",newline="\n")
+    path.write_text(md+repeats(),encoding="utf8",newline="\n")
     plot_results.main()
 
 if __name__=="__main__":
@@ -108,5 +143,9 @@ if __name__=="__main__":
             with zipfile.ZipFile(item) as archive:
                 info = json.loads(archive.read("summary.json"))
                 raw = archive.read("episodes.csv").decode()
-                store(info,raw,curve_from_log(archive))
+                if "reward.csv" in archive.namelist():
+                    curve=[(int(r["step"]),float(r["mean_reward"])) for r in csv.DictReader(io.StringIO(archive.read("reward.csv").decode()))]
+                else:
+                    curve=curve_from_log(archive)
+                store(info,raw,curve)
     report()
