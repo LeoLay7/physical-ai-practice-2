@@ -74,7 +74,9 @@ def store(info, raw, curve):
         writer = csv.DictWriter(f,fieldnames=["seed","reward","grasp","success","distance_m"],lineterminator="\n")
         writer.writeheader()
         writer.writerows(rows)
-    dest = folder/("reward.csv" if len(curve)==info["iterations"] else "reward_excerpt.csv")
+    # RSL-RL starts logging only after the first episode has ended.
+    complete = [s for s,v in curve]==list(range(curve[0][0], info["iterations"])) and curve[0][0]<10
+    dest = folder/("reward.csv" if complete else "reward_excerpt.csv")
     dest.write_text("step,mean_reward\n"+"".join(f"{s},{v}\n" for s,v in curve),newline="\n")
 
 def repeats():
@@ -118,9 +120,11 @@ def report():
         reward,seconds,mm = [f"{v:.2f}".replace(".",",") for v in (info["mean_reward"],info["wall_seconds"],mean)]
         line = next(l for l in md.splitlines() if l.startswith("| "+name+" |"))
         md = md.replace(line, "|".join(line.split("|")[:3])+f"| {reward} | {ok}/10 | {seconds} | Захваты {g}/10, средняя ошибка {mm} мм |")
-        verdict = "совпадает с baseline" if ok==10 else f"меньше baseline на {10-ok} из 10"
+        verdict = "совпадает с baseline" if ok==10 else f"меньше, чем у baseline, на {10-ok} из 10"
         notes.append(f"**[{name}](results/{name}/episodes.csv)**. Число доставок {verdict}. "
-                     f"Из десяти попыток без подъёма осталось {10-g}. Средняя конечная ошибка равна {mm} мм при 7,84 мм у baseline.")
+                     f"Попыток без подъёма — {10-g}. Средняя конечная ошибка равна {mm} мм при 7,84 мм у baseline.")
+        if name=="box_target_strong" and ok==0 and g==0:
+            notes.append("Из 998 значений в журнале среднее первых ста (шаги 3–102) равно 442,89, последних ста (901–1000) — 1 047,86. Для графика сохранены первая точка и далее каждая десятая итерация. При 1 001 итерации минимальная конечная ошибка составила 228,26 мм при допуске 50 мм. Усиление награды за близость куба к цели в этом опыте не помогло освоить захват. Для оценки устойчивости эффекта потребовались бы дополнительные запуски с разными seed обучения.")
     if not notes:
         extra = repeats()
         if not extra:

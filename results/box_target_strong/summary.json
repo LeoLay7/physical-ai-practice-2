@@ -1,0 +1,13 @@
+{
+  "name": "box_target_strong",
+  "iterations": 1001,
+  "weights": {
+    "box_target": 40
+  },
+  "wall_seconds": 3726.7482781410217,
+  "metric_step": 1000,
+  "mean_reward": 1009.1106567382812,
+  "successes": 0,
+  "grasps": 0,
+  "episodes": 10
+}
